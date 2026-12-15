@@ -318,24 +318,50 @@ describe('Selector de horarios', () => {
     vi.clearAllMocks();
   });
 
-  it('muestra horas individuales ordenadas, sin duplicados y limitadas a tres filas', async () => {
+  it('muestra horas individuales ordenadas, sin duplicados, separadas en AM y PM con límite por columna', async () => {
     const horarios = generarHorarios(20);
     prepararDisponibilidad([...horarios].reverse().concat(horarios[0]));
     render(<SelectorHorario nutricionistaId="n-ficticio" servicioId="s-control" seleccionado="" onSeleccionar={vi.fn()} />);
 
     const lista = await screen.findByRole('list', { name: 'Horarios disponibles' });
-    const botones = within(lista).getAllByRole('button');
-    expect(botones).toHaveLength(12);
-    expect(botones[0].textContent).toBe('09:00');
-    expect(botones[1].textContent).toBe('09:30');
+    const manana = within(lista).getByRole('group', { name: 'Mañana (AM)' });
+    const tarde = within(lista).getByRole('group', { name: 'Tarde (PM)' });
+    expect(within(manana).getAllByRole('button')).toHaveLength(6);
+    expect(within(tarde).getAllByRole('button')).toHaveLength(6);
+    expect(within(manana).getAllByRole('button')[0].textContent).toBe('09:00');
+    expect(within(tarde).getAllByRole('button')[0].textContent).toBe('13:00');
 
     await userEvent.click(screen.getByRole('button', { name: 'Ver más horarios (8)' }));
-    expect(within(lista).getAllByRole('button')).toHaveLength(20);
-    expect(within(lista).getAllByRole('button')[19].textContent).toBe('18:30');
+    expect(within(manana).getAllByRole('button')).toHaveLength(8);
+    expect(within(tarde).getAllByRole('button')).toHaveLength(12);
+    expect(within(tarde).getAllByRole('button')[11].textContent).toBe('18:30');
     expect(screen.getByRole('button', { name: 'Ver menos' }).getAttribute('aria-expanded')).toBe('true');
 
     await userEvent.click(screen.getByRole('button', { name: 'Ver menos' }));
     expect(within(lista).getAllByRole('button')).toHaveLength(12);
+  });
+
+  it('muestra solo la columna correspondiente cuando existen horarios únicamente en AM o en PM', async () => {
+    prepararDisponibilidad([
+      { inicio: '2026-11-20T12:00:00.000Z', fin: '2026-11-20T12:30:00.000Z' },
+      { inicio: '2026-11-20T15:30:00.000Z', fin: '2026-11-20T16:00:00.000Z' },
+    ]);
+    const { unmount } = render(<SelectorHorario nutricionistaId="n-ficticio" servicioId="s-control" seleccionado="" onSeleccionar={vi.fn()} />);
+
+    const listaAm = await screen.findByRole('list', { name: 'Horarios disponibles' });
+    expect(within(listaAm).getByRole('group', { name: 'Mañana (AM)' })).toBeTruthy();
+    expect(within(listaAm).queryByRole('group', { name: 'Tarde (PM)' })).toBeNull();
+    unmount();
+
+    prepararDisponibilidad([
+      { inicio: '2026-11-20T16:00:00.000Z', fin: '2026-11-20T16:30:00.000Z' },
+      { inicio: '2026-11-20T18:00:00.000Z', fin: '2026-11-20T18:30:00.000Z' },
+    ]);
+    render(<SelectorHorario nutricionistaId="n-ficticio" servicioId="s-control" seleccionado="" onSeleccionar={vi.fn()} />);
+
+    const listaPm = await screen.findByRole('list', { name: 'Horarios disponibles' });
+    expect(within(listaPm).queryByRole('group', { name: 'Mañana (AM)' })).toBeNull();
+    expect(within(listaPm).getByRole('group', { name: 'Tarde (PM)' })).toBeTruthy();
   });
 
   it('mantiene reconocible un horario seleccionado oculto al contraer', async () => {
